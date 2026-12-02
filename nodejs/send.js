@@ -20,8 +20,7 @@ async function sc_send(text, desp = '', key = '[SENDKEY]') {
     // 注意：Max 的 key 区分大小写，scx- 分支不要加 /i。
     const url = resolveUrl(key);
 
-    console.log("url", url);
-
+    // 不要把 url 打印出来：路径里含 SendKey，等同推送凭证。
     const response = await fetch(url, {
       method: 'POST',
       headers: {
