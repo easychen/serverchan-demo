@@ -29,24 +29,40 @@ public class Main {
         return properties;
     }
 
+    public static String resolveUrl(String key) {
+        String k = key.trim();
+
+        // 按 sendkey 前缀选择推送入口（逻辑对齐 serverchan-sdk）：
+        //   scx-<uid>-<token>  → Server酱 Max   : https://<uid>.max.ft07.com/<key>.send
+        //   sctp<uid>t<token>  → Server酱³(SC3) : https://<uid>.push.ft07.com/send/<key>.send
+        //   其余（SCT…）        → Server酱Turbo : https://sctapi.ftqq.com/<key>.send
+        // 注意：Max 的 key 区分大小写，不要做大小写转换。
+        if (k.startsWith("scx-")) {
+            Pattern p = Pattern.compile("^scx-([1-9][0-9]{0,19})-(.+)$");
+            Matcher m = p.matcher(k);
+            if (!m.find()) {
+                throw new IllegalArgumentException(
+                    "Invalid sendkey format for \"scx-\" (expected scx-<uid>-<token>).");
+            }
+            return "https://" + m.group(1) + ".max.ft07.com/" + k + ".send";
+        }
+
+        if (k.startsWith("sctp")) {
+            Pattern p = Pattern.compile("^sctp(\\d+)t");
+            Matcher m = p.matcher(k);
+            if (!m.find()) {
+                throw new IllegalArgumentException("Invalid sendkey format for \"sctp\".");
+            }
+            return "https://" + m.group(1) + ".push.ft07.com/send/" + k + ".send";
+        }
+
+        return "https://sctapi.ftqq.com/" + k + ".send";
+    }
+
     public static String scSend(String var0, String var1, String var2) {
         try {
-            String var3;
+            String var3 = resolveUrl(var2);
 
-            // 判断 sendkey 是否以 "sctp" 开头，并提取数字部分拼接 URL
-            if (var2.startsWith("sctp")) {
-                Pattern pattern = Pattern.compile("sctp(\\d+)t");
-                Matcher matcher = pattern.matcher(var2);
-                if (matcher.find()) {
-                    String num = matcher.group(1);
-                    var3 = "https://" + num + ".push.ft07.com/send/" + var2 +".send";
-                } else {
-                    throw new IllegalArgumentException("Invalid sendkey format for sctp");
-                }
-            } else {
-                var3 = "https://sctapi.ftqq.com/" + var2 + ".send";
-            }
-    
             String var10000 = URLEncoder.encode(var0, "UTF-8");
             String var4 = "text=" + var10000 + "&desp=" + URLEncoder.encode(var1, "UTF-8");
             URL var5 = new URL(var3);

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Net.Http;
 using System.Text;
@@ -19,24 +19,12 @@ class Program
     static async Task<string> ScSend(string text, string desp = "", string key = "[SENDKEY]")
     {
         var postData = $"text={Uri.EscapeDataString(text)}&desp={Uri.EscapeDataString(desp)}";
-        // 判断 sendkey 是否以 "sctp" 开头并提取数字部分
-        if (key.StartsWith("sctp"))
-        {
-            var match = Regex.Match(key, @"^sctp(\d+)t");
-            if (match.Success)
-            {
-                var num = match.Groups[1].Value;
-                url = $"https://{num}.push.ft07.com/send/{key}.send";
-            }
-            else
-            {
-                throw new ArgumentException("Invalid key format for sctp.");
-            }
-        }
-        else
-        {
-            url = $"https://sctapi.ftqq.com/{key}.send";
-        }
+        // 按 sendkey 前缀选择推送入口（逻辑对齐 serverchan-sdk）：
+        //   scx-<uid>-<token>  → Server酱 Max   : https://<uid>.max.ft07.com/<key>.send
+        //   sctp<uid>t<token>  → Server酱³(SC3) : https://<uid>.push.ft07.com/send/<key>.send
+        //   其余（SCT…）        → Server酱Turbo : https://sctapi.ftqq.com/<key>.send
+        // 注意：Max 的 key 区分大小写，不要做大小写转换。
+        var url = ResolveUrl(key);
 
         var httpClient = new HttpClient();
         var request = new HttpRequestMessage(HttpMethod.Post, url);
@@ -47,5 +35,32 @@ class Program
         var reader = new StreamReader(responseStream);
 
         return await reader.ReadToEndAsync();
+    }
+
+    static string ResolveUrl(string key)
+    {
+        var k = (key ?? "").Trim();
+
+        if (k.StartsWith("scx-"))
+        {
+            var match = Regex.Match(k, @"^scx-([1-9][0-9]{0,19})-(.+)$");
+            if (!match.Success)
+            {
+                throw new ArgumentException("Invalid sendkey format for \"scx-\" (expected scx-<uid>-<token>).");
+            }
+            return $"https://{match.Groups[1].Value}.max.ft07.com/{k}.send";
+        }
+
+        if (k.StartsWith("sctp"))
+        {
+            var match = Regex.Match(k, @"^sctp(\d+)t");
+            if (!match.Success)
+            {
+                throw new ArgumentException("Invalid sendkey format for \"sctp\".");
+            }
+            return $"https://{match.Groups[1].Value}.push.ft07.com/send/{k}.send";
+        }
+
+        return $"https://sctapi.ftqq.com/{k}.send";
     }
 }

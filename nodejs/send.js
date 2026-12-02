@@ -13,11 +13,13 @@ const key = data.SENDKEY;
 
 async function sc_send(text, desp = '', key = '[SENDKEY]') {
     const postData = querystring.stringify({ text, desp });
-    // 根据 sendkey 是否以 'sctp' 开头，选择不同的 API URL
-    const url = String(key).match(/^sctp(\d+)t/i) 
-    ? `https://${key.match(/^sctp(\d+)t/i)[1]}.push.ft07.com/send/${key}.send`
-    : `https://sctapi.ftqq.com/${key}.send`;
-  
+    // 按 sendkey 前缀选择推送入口（逻辑对齐 serverchan-sdk）：
+    //   scx-<uid>-<token>  → Server酱 Max   : https://<uid>.max.ft07.com/<key>.send
+    //   sctp<uid>t<token>  → Server酱³(SC3) : https://<uid>.push.ft07.com/send/<key>.send
+    //   其余（SCT…）        → Server酱Turbo : https://sctapi.ftqq.com/<key>.send
+    // 注意：Max 的 key 区分大小写，scx- 分支不要加 /i。
+    const url = resolveUrl(key);
+
     console.log("url", url);
 
     const response = await fetch(url, {
@@ -32,3 +34,25 @@ async function sc_send(text, desp = '', key = '[SENDKEY]') {
     const data = await response.text();
     return data;
   }
+
+function resolveUrl(key) {
+    const k = String(key).trim();
+
+    if (k.startsWith('scx-')) {
+        const m = k.match(/^scx-([1-9][0-9]{0,19})-(.+)$/);
+        if (!m) {
+            throw new Error('Invalid sendkey format for "scx-" (expected scx-<uid>-<token>).');
+        }
+        return `https://${m[1]}.max.ft07.com/${k}.send`;
+    }
+
+    if (k.startsWith('sctp')) {
+        const m = k.match(/^sctp(\d+)t/);
+        if (!m) {
+            throw new Error('Invalid sendkey format for "sctp".');
+        }
+        return `https://${m[1]}.push.ft07.com/send/${k}.send`;
+    }
+
+    return `https://sctapi.ftqq.com/${k}.send`;
+}

@@ -1,27 +1,40 @@
 import Foundation
 
-func sc_send(text: String, desp: String = "", key: String = "[SENDKEY]") -> String {
-    let urlString: String
-    let regex = try! NSRegularExpression(pattern: "^sctp(\\d+)t", options: [])
+/// 按 SendKey 前缀解析推送入口（逻辑对齐 serverchan-sdk）：
+///   scx-<uid>-<token>  → Server酱 Max   : https://<uid>.max.ft07.com/<key>.send
+///   sctp<uid>t<token>  → Server酱³(SC3) : https://<uid>.push.ft07.com/send/<key>.send
+///   其余（SCT…）        → Server酱Turbo : https://sctapi.ftqq.com/<key>.send
+///
+/// 注意：Max 的 key 区分大小写，不要做大小写转换。
+func resolveUrl(_ key: String) -> String {
+    let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
 
-    if key.hasPrefix("sctp") {
-    if let match = regex.firstMatch(in: key, options: [], range: NSRange(location: 0, length: key.utf16.count)) {
-        let numRange = match.range(at: 1)
-        if let numRange = Range(numRange, in: key) {
-            let num = key[numRange]
-            urlString = "https://\(num).push.ft07.com/send/\(key).send"
-        } else {
-            // 处理错误：没有提取到数字
-            fatalError("Invalid key format")
+    if k.hasPrefix("scx-") {
+        let regex = try! NSRegularExpression(pattern: "^scx-([1-9][0-9]{0,19})-(.+)$", options: [])
+        if let match = regex.firstMatch(in: k, options: [], range: NSRange(location: 0, length: k.utf16.count)),
+           let uidRange = Range(match.range(at: 1), in: k) {
+            let uid = k[uidRange]
+            return "https://\(uid).max.ft07.com/\(k).send"
         }
-    } else {
-        // 处理错误：正则匹配失败
-        fatalError("Invalid key format")
+        fatalError("Invalid sendkey format for \"scx-\" (expected scx-<uid>-<token>).")
     }
-} else {
-    urlString = "https://sctapi.ftqq.com/\(key).send"
+
+    if k.hasPrefix("sctp") {
+        let regex = try! NSRegularExpression(pattern: "^sctp(\\d+)t", options: [])
+        if let match = regex.firstMatch(in: k, options: [], range: NSRange(location: 0, length: k.utf16.count)),
+           let numRange = Range(match.range(at: 1), in: k) {
+            let num = k[numRange]
+            return "https://\(num).push.ft07.com/send/\(k).send"
+        }
+        fatalError("Invalid sendkey format for \"sctp\".")
+    }
+
+    return "https://sctapi.ftqq.com/\(k).send"
 }
-    
+
+func sc_send(text: String, desp: String = "", key: String = "[SENDKEY]") -> String {
+    let urlString = resolveUrl(key)
+
     guard let url = URL(string: urlString) else {
         print("Invalid URL")
         return ""

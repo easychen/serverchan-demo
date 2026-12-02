@@ -47,25 +47,43 @@ func parseEnv(env string) (map[string]string, error) {
 	return m, nil
 }
 
+func resolveUrl(key string) (string, error) {
+	key = strings.TrimSpace(key)
+
+	// 按 sendkey 前缀选择推送入口（逻辑对齐 serverchan-sdk）：
+	//   scx-<uid>-<token>  → Server酱 Max   : https://<uid>.max.ft07.com/<key>.send
+	//   sctp<uid>t<token>  → Server酱³(SC3) : https://<uid>.push.ft07.com/send/<key>.send
+	//   其余（SCT…）        → Server酱Turbo : https://sctapi.ftqq.com/<key>.send
+	// 注意：Max 的 key 区分大小写，不要做大小写转换。
+	if strings.HasPrefix(key, "scx-") {
+		re := regexp.MustCompile(`^scx-([1-9][0-9]{0,19})-(.+)$`)
+		matches := re.FindStringSubmatch(key)
+		if len(matches) > 2 {
+			return fmt.Sprintf("https://%s.max.ft07.com/%s.send", matches[1], key), nil
+		}
+		return "", fmt.Errorf(`invalid sendkey format for "scx-" (expected scx-<uid>-<token>)`)
+	}
+
+	if strings.HasPrefix(key, "sctp") {
+		re := regexp.MustCompile(`^sctp(\d+)t`)
+		matches := re.FindStringSubmatch(key)
+		if len(matches) > 1 {
+			return fmt.Sprintf("https://%s.push.ft07.com/send/%s.send", matches[1], key), nil
+		}
+		return "", fmt.Errorf(`invalid sendkey format for "sctp"`)
+	}
+
+	return fmt.Sprintf("https://sctapi.ftqq.com/%s.send", key), nil
+}
+
 func scSend(text string, desp string, key string) string {
 	data := url.Values{}
 	data.Set("text", text)
 	data.Set("desp", desp)
 
-	// 根据 sendkey 是否以 "sctp" 开头决定 API 的 URL
-	var apiUrl string
-	if strings.HasPrefix(key, "sctp") {
-		// 使用正则表达式提取数字部分
-		re := regexp.MustCompile(`sctp(\d+)t`)
-		matches := re.FindStringSubmatch(key)
-		if len(matches) > 1 {
-			num := matches[1]
-			apiUrl = fmt.Sprintf("https://%s.push.ft07.com/send/%s.send", num, key)
-		} else {
-			return "Invalid sendkey format for sctp"
-		}
-	} else {
-		apiUrl = fmt.Sprintf("https://sctapi.ftqq.com/%s.send", key)
+	apiUrl, err := resolveUrl(key)
+	if err != nil {
+		return err.Error()
 	}
 
 	client := &http.Client{}

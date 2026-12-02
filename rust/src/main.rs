@@ -13,21 +13,38 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// 按 SendKey 前缀解析推送入口（逻辑对齐 serverchan-sdk）：
+///   scx-<uid>-<token>  → Server酱 Max   : https://<uid>.max.ft07.com/<key>.send
+///   sctp<uid>t<token>  → Server酱³(SC3) : https://<uid>.push.ft07.com/send/<key>.send
+///   其余（SCT…）        → Server酱Turbo : https://sctapi.ftqq.com/<key>.send
+///
+/// 注意：Max 的 key 区分大小写，不要做大小写转换。
+fn resolve_url(key: &str) -> Result<String, Box<dyn std::error::Error>> {
+    let k = key.trim();
+
+    if k.starts_with("scx-") {
+        let re = Regex::new(r"^scx-([1-9][0-9]{0,19})-(.+)$")?;
+        if let Some(captures) = re.captures(k) {
+            return Ok(format!("https://{}.max.ft07.com/{}.send", &captures[1], k));
+        }
+        return Err("Invalid sendkey format for \"scx-\" (expected scx-<uid>-<token>).".into());
+    }
+
+    if k.starts_with("sctp") {
+        let re = Regex::new(r"^sctp(\d+)t")?;
+        if let Some(captures) = re.captures(k) {
+            return Ok(format!("https://{}.push.ft07.com/send/{}.send", &captures[1], k));
+        }
+        return Err("Invalid sendkey format for \"sctp\".".into());
+    }
+
+    Ok(format!("https://sctapi.ftqq.com/{}.send", k))
+}
+
 async fn sc_send(text: String, desp: String, key: String) -> Result<String, Box<dyn std::error::Error>> {
     let params = [("text", text), ("desp", desp)];
     let post_data = serde_urlencoded::to_string(params)?;
-    // 使用正则表达式提取 key 中的数字部分
-    let url = if key.starts_with("sctp") {
-        let re = Regex::new(r"sctp(\d+)t")?;
-        if let Some(captures) = re.captures(&key) {
-            let num = &captures[1]; // 提取正则表达式捕获的数字部分
-            format!("https://{}.push.ft07.com/send/{}.send", num, key)
-        } else {
-            return Err("Invalid sendkey format for sctp".into());
-        }
-    } else {
-        format!("https://sctapi.ftqq.com/{}.send", key)
-    };
+    let url = resolve_url(&key)?;
     let client = reqwest::Client::new();
     let res = client.post(&url)
         .header(CONTENT_TYPE, "application/x-www-form-urlencoded")

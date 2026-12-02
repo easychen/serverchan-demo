@@ -2,19 +2,36 @@ import os
 import requests
 import re
 
+def resolve_url(sendkey):
+    """按 SendKey 前缀解析推送入口（逻辑对齐 serverchan-sdk）。
+
+    scx-<uid>-<token>  → Server酱 Max   : https://<uid>.max.ft07.com/<key>.send
+    sctp<uid>t<token>  → Server酱³(SC3) : https://<uid>.push.ft07.com/send/<key>.send
+    其余（SCT…）        → Server酱Turbo : https://sctapi.ftqq.com/<key>.send
+
+    注意：Max 的 key 区分大小写，不要做大小写转换。
+    """
+    key = str(sendkey).strip()
+
+    if key.startswith('scx-'):
+        match = re.match(r'^scx-([1-9][0-9]{0,19})-(.+)$', key)
+        if not match:
+            raise ValueError('Invalid sendkey format for "scx-" (expected scx-<uid>-<token>).')
+        return f'https://{match.group(1)}.max.ft07.com/{key}.send'
+
+    if key.startswith('sctp'):
+        match = re.match(r'^sctp(\d+)t', key)
+        if not match:
+            raise ValueError('Invalid sendkey format for "sctp".')
+        return f'https://{match.group(1)}.push.ft07.com/send/{key}.send'
+
+    return f'https://sctapi.ftqq.com/{key}.send'
+
+
 def sc_send(sendkey, title, desp='', options=None):
     if options is None:
         options = {}
-    # 判断 sendkey 是否以 'sctp' 开头，并提取数字构造 URL
-    if sendkey.startswith('sctp'):
-        match = re.match(r'sctp(\d+)t', sendkey)
-        if match:
-            num = match.group(1)
-            url = f'https://{num}.push.ft07.com/send/{sendkey}.send'
-        else:
-            raise ValueError('Invalid sendkey format for sctp')
-    else:
-        url = f'https://sctapi.ftqq.com/{sendkey}.send'
+    url = resolve_url(sendkey)
     params = {
         'title': title,
         'desp': desp,
