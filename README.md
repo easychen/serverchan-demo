@@ -1,7 +1,8 @@
 # Server酱多语言调用实例
 
-> 2026-12-02 更新，全部实例均已兼容 **Server酱 Max**、[Server酱³](https://sc3.ft07.com) 与 Server酱 Turbo。
+> 2026-12-03 更新，全部实例均已兼容 **Server酱 Max**、[Server酱³](https://sc3.ft07.com) 与 Server酱 Turbo。
 > [多语言SDK](https://github.com/easychen/serverchan-sdk)也已经上线。
+> 本次改动明细见 [CHANGELOG.md](CHANGELOG.md)。
 
 借助于 GPT 我们编写了多种语言的Server酱调用实例。包括
 
